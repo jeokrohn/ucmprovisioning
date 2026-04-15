@@ -2,7 +2,7 @@
 <wsdl:definitions targetNamespace="http://schemas.cisco.com/ast/soap" xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:tns="http://schemas.cisco.com/ast/soap" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/">
   <wsdl:types>
     <schema elementFormDefault="qualified" targetNamespace="http://schemas.cisco.com/ast/soap" xmlns="http://www.w3.org/2001/XMLSchema">
-   
+
    <element name="soapGetStaticServiceList">
     <complexType>
      <sequence>
@@ -17,19 +17,19 @@
      </sequence>
     </complexType>
    </element>
-   
+
    <complexType name="DependentServices">
     <sequence>
      <element maxOccurs="unbounded" minOccurs="0" name="Service" type="xsd:string"/>
     </sequence>
-   </complexType> 
-   
+   </complexType>
+
    <complexType name="ArrayOfServices">
        <sequence>
         <element maxOccurs="unbounded" minOccurs="0" name="item" nillable="true" type="xsd:string"/>
        </sequence>
    </complexType>
-   
+
    <complexType name="ServiceSpecification">
     <sequence>
      <element name="ServiceName" nillable="true" type="xsd:string"/>
@@ -180,12 +180,12 @@
      <element name="Services" nillable="true" type="tns:ArrayOfProductServiceSpecification"/>
     </sequence>
    </complexType>
-  
-  
-  
-  
-  
-  
+
+
+
+
+
+
    <simpleType name="ServiceTypes">
     <restriction base="xsd:string">
      <enumeration value="Service"/>

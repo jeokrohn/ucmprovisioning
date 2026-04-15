@@ -1,0 +1,46 @@
+[project]
+name = "de-jkrohn-python-ucmprovisioning"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "pyyaml>=6.0.3",
+    "requests>=2.33.1",
+    "xmljson>=0.2.1",
+    "zeep>=4.3.2",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.20.0",
+    "pre-commit>=4.5.1",
+    "ruff>=0.15.10",
+    "types-pyyaml>=6.0.12.20260408",
+    "types-requests>=2.33.0.20260408",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ruff.lint]
+# ignore = ["E741", 'C901']
+select = [
+    "E", # pycodestyle errors (flake8 core)
+    "W", # pycodestyle warnings (flake8 core)
+    "F", # pyflakes (flake8 core)
+    "C90", # mccabe complexity (flake8-mccabe)
+    "I", # isort (flake8-isort)
+    # "N",   # pep8-naming (flake8-pep8-naming)
+    "B", # flake8-bugbear
+    "UP", # pyupgrade
+]
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = false
+no_implicit_optional = false
+warn_unused_configs = true

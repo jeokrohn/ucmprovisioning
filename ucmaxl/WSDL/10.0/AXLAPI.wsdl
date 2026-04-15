@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<definitions 
-	xmlns="http://schemas.xmlsoap.org/wsdl/" 
-	xmlns:http="http://schemas.xmlsoap.org/wsdl/http/" 
-	xmlns:mime="http://schemas.xmlsoap.org/wsdl/mime/" 
-	xmlns:s="http://www.w3.org/2001/XMLSchema" 
-	xmlns:s0="http://www.cisco.com/AXLAPIService/" 
-	xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" 
-	xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/" 
-	xmlns:tm="http://microsoft.com/wsdl/mime/textMatching/" 
-	xmlns:xsd1="http://www.cisco.com/AXL/API/10.0" 
+<definitions
+	xmlns="http://schemas.xmlsoap.org/wsdl/"
+	xmlns:http="http://schemas.xmlsoap.org/wsdl/http/"
+	xmlns:mime="http://schemas.xmlsoap.org/wsdl/mime/"
+	xmlns:s="http://www.w3.org/2001/XMLSchema"
+	xmlns:s0="http://www.cisco.com/AXLAPIService/"
+	xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+	xmlns:soapenc="http://schemas.xmlsoap.org/soap/encoding/"
+	xmlns:tm="http://microsoft.com/wsdl/mime/textMatching/"
+	xmlns:xsd1="http://www.cisco.com/AXL/API/10.0"
 	targetNamespace="http://www.cisco.com/AXLAPIService/">
-	
+
 	<import location="AXLSoap.xsd" namespace="http://www.cisco.com/AXL/API/10.0"/>
-	
+
 	<message name="AXLError">
 		<part element="xsd1:axlError" name="parameters"/>
 	</message>
-	
+
 	<message name="addSipProfileIn">
 		<part element="xsd1:addSipProfile" name="axlParams"/>
 	</message>
@@ -5933,7 +5933,7 @@
 	<message name="doChangeDNDStatusOut">
 		<part element="xsd1:doChangeDNDStatusResponse" name="axlParams"/>
 	</message>
-	
+
 	<portType name="AXLPort">
 		<operation name="addSipProfile">
 			<input message="s0:addSipProfileIn"/>
@@ -10866,7 +10866,7 @@
 			<fault name="fault" message="s0:AXLError"/>
 		</operation>
 	</portType>
-	
+
 	<binding name="AXLAPIBinding" type="s0:AXLPort">
 		<soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
 		<operation name="addSipProfile">
@@ -22702,7 +22702,7 @@
 			</fault>
 		</operation>
 	</binding>
-	
+
 	<service name="AXLAPIService">
 		<port binding="s0:AXLAPIBinding" name="AXLPort">
 			<soap:address location="https://CCMSERVERNAME:8443/axl/"/>

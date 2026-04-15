@@ -1,4 +1,4 @@
-'''
+"""
 Created on 01.07.2017
 
 @author: jkrohn
@@ -7,34 +7,41 @@ Created on 01.07.2017
     * set default CM group
     * Im&P configuration..
 
-'''
+"""
+# mypy: disable-error-code="no-untyped-call,no-untyped-def,union-attr,assignment"
 
-import zeep.transports
-import zeep.exceptions
+import datetime
 import logging.config
 import re
-import ucmaxl
-import zeep.wsdl.utils
-import yaml
-import ucmcontrolcenter
-import datetime
+
 import urllib3
+import yaml
+import zeep.exceptions
+import zeep.transports
+import zeep.wsdl.utils
+
+import ucmaxl
+import ucmcontrolcenter
 
 
 class UCMConfigurator:
-    def __init__(self, config):
+    def __init__(self, config) -> None:
         self.config = config
         # UCM control center API helper
-        self.control_center = ucmcontrolcenter.ControlCenterHelper(auth=(self.target['auth']['user'],
-                                                                         self.target['auth']['password']),
-                                                                   version='12.0',
-                                                                   verify=False)
+        self.control_center = ucmcontrolcenter.ControlCenterHelper(
+            host=self.target['ucm'],
+            auth=(self.target['auth']['user'], self.target['auth']['password']),
+            version='15.0',
+            verify=False,
+        )
 
         # UCM AXL helper
-        self.axl = ucmaxl.AXLHelper(self.target['ucm'],
-                                    auth=(self.target['auth']['user'], self.target['auth']['password']),
-                                    version='12.0',
-                                    verify=False)
+        self.axl = ucmaxl.AXLHelper(
+            self.target['ucm'],
+            auth=(self.target['auth']['user'], self.target['auth']['password']),
+            version='15.0',
+            verify=False,
+        )
 
     @property
     def target(self):
@@ -82,8 +89,9 @@ class UCMConfigurator:
         :return: full +E.164 of that site's DN range incl. trailing Xes
         """
         site_info = self.dialplan['sites'][site]
-        e164 = '+{CC}{NDC}{SN}'.format(CC=self.dialplan['habits'][site_info['habit']]['CC'], NDC=site_info['NDC'],
-                                       SN=site_info['SN'])
+        e164 = '+{CC}{NDC}{SN}'.format(
+            CC=self.dialplan['habits'][site_info['habit']]['CC'], NDC=site_info['NDC'], SN=site_info['SN']
+        )
         return e164
 
     def create_normalization(self, partition, habit_id, habit_info, add_desc=''):
@@ -99,19 +107,27 @@ class UCMConfigurator:
         for pattern, prefix_cc in habit_info['normalisation'].items():
             prefix = '+'
             if prefix_cc:
-                prefix = '{}{}'.format(prefix, country_code)
+                prefix = f'{prefix}{country_code}'
 
-            self.axl.add_update_translation(pattern=pattern, partition=partition,
-                                            description='Normalise {} {}'.format(habit_id, add_desc),
-                                            digit_discard='PreDot', prefix_digits=prefix,
-                                            dont_wait_for_idt=False)
+            self.axl.add_update_translation(
+                pattern=pattern,
+                partition=partition,
+                description=f'Normalise {habit_id} {add_desc}',
+                digit_discard='PreDot',
+                prefix_digits=prefix,
+                dont_wait_for_idt=False,
+            )
 
             # for variable length patterns ending in ! create a second pattern with a trailing #
             if pattern[-1] == '!':
-                self.axl.add_update_translation(pattern='{}#'.format(pattern), partition=partition,
-                                                description='Normalise {} {}'.format(habit_id, add_desc),
-                                                digit_discard='PreDot Trailing-#', prefix_digits=prefix,
-                                                dont_wait_for_idt=True)
+                self.axl.add_update_translation(
+                    pattern=f'{pattern}#',
+                    partition=partition,
+                    description=f'Normalise {habit_id} {add_desc}',
+                    digit_discard='PreDot Trailing-#',
+                    prefix_digits=prefix,
+                    dont_wait_for_idt=True,
+                )
             # if
         # for
         return
@@ -172,13 +188,12 @@ class UCMConfigurator:
             'SecureDirectoryURL',
             'SecureInformationURL',
             'SecureServicesURL',
-            'SecureUDSUsersAccessURL'
+            'SecureUDSUsersAccessURL',
         ]
 
         # tknodeusage: 0=publisher, 1=subscriber
         # tkprocessnoderole: 1=ucm, 2=imp
-        ucm_pub = self.axl.sql_query(
-            'select name from processnode where tknodeusage=0 and tkprocessnoderole=1')
+        ucm_pub = self.axl.sql_query('select name from processnode where tknodeusage=0 and tkprocessnoderole=1')
         ucm_pub = ucm_pub[0]['name'].lower()
         for url_para in urls:
             value = self.axl.get_enterprise_parameter(url_para)
@@ -188,7 +203,7 @@ class UCMConfigurator:
             assert m
             if m.group(0)[2:].lower().startswith(ucm_pub):
                 continue
-            new_value = re.sub(r'//([^:/]+)', '//{}'.format(ucm_pub), value)
+            new_value = re.sub(r'//([^:/]+)', f'//{ucm_pub}', value)
             self.axl.update_enterprise_parameter(url_para, new_value)
 
         parameters = self.config.get('enterprise_parameter', dict())
@@ -196,7 +211,7 @@ class UCMConfigurator:
             try:
                 self.axl.update_enterprise_parameter(param, value)
             except Exception as e:
-                print(e)
+                print(f'Failed to set enterprise parameter ({param}): {e}')
         return
 
     def deploy_services(self):
@@ -210,16 +225,20 @@ class UCMConfigurator:
         ucm_services = services_info['ucm']
         imp_services = services_info['imp']
 
-        # create a dict which for each service allows to lookup whether the service should only be enabled only on the pub
-        ucm_services = {service: False if v is None else v.get('pub_only', False) for service, v in
-                        ucm_services.items()}
-        imp_services = {service: False if v is None else v.get('pub_only', False) for service, v in
-                        imp_services.items()}
+        # create a dict which for each service allows to lookup whether the service should only be enabled only on the
+        # pub
+        ucm_services = {
+            service: False if v is None else v.get('pub_only', False) for service, v in ucm_services.items()
+        }
+        imp_services = {
+            service: False if v is None else v.get('pub_only', False) for service, v in imp_services.items()
+        }
         # get all processnodes
         # tknodeusage: 0=publisher, 1=subscriber
         # tkprocessnoderole: 1=ucm, 2=imp
         process_nodes = self.axl.sql_query(
-            'select pkid, name, tknodeusage, tkprocessnoderole from processnode where systemnode=\'f\'')
+            "select pkid, name, tknodeusage, tkprocessnoderole from processnode where systemnode='f'"
+        )
         for process_node in process_nodes:
             process_node['tkprocessnoderole'] = int(process_node['tkprocessnoderole'])
             process_node['tknodeusage'] = int(process_node['tknodeusage'])
@@ -227,27 +246,34 @@ class UCMConfigurator:
 
             # deploy services on a single node
             services = ucm_services if process_node['tkprocessnoderole'] == 1 else imp_services
-            deploy_services = [service for service, pub_only in services.items() if
-                               process_node['tknodeusage'] == 0 or not pub_only]
+            deploy_services = [
+                service for service, pub_only in services.items() if process_node['tknodeusage'] == 0 or not pub_only
+            ]
 
             # get service status from node; we use the name to connect to the node
             # hence the processnode name has to be FQDN and DNS has to be there
             service_status = self.control_center.soap_get_service_status(host=host)
-            service_status = {service_info['ServiceName']: {'status': service_info['ServiceStatus'],
-                                                            'code': int(service_info['ReasonCode'])} for service_info in
-                              service_status['ServiceInfoList']['item']}
+            service_status = {
+                service_info['ServiceName']: {
+                    'status': service_info['ServiceStatus'],
+                    'code': int(service_info['ReasonCode']),
+                }
+                for service_info in service_status['ServiceInfoList']['item']
+            }
 
             # only need to deploy services which are not yet activated
             deploy_services = [service for service in deploy_services if service_status[service]['code'] == -1068]
+            logging.info(f'deploy_services on {process_node}: {", ".join(deploy_services)}')
             for service in deploy_services:
-                r = self.control_center.soap_do_service_deployment(host=host, node_name=host, deploy_type='Deploy',
-                                                                   service_name=service)
+                r = self.control_center.soap_do_service_deployment(
+                    host=host, node_name=host, deploy_type='Deploy', service_name=service
+                )
                 return_code = int(r['ReturnCode']['_value_1'])
                 return_service_info = r['ServiceInfoList']['item'][0]
                 if return_code != 0 or return_service_info['ServiceStatus'] not in ['Started', 'Starting']:
-                    logging.error('Failed to activate \'{service}\' on {node}'.format(service=service, node=host))
+                    logging.error(f"Failed to activate '{service}' on {host}")
                 else:
-                    logging.info('Started \'{service}\' on {node}'.format(service=service, node=host))
+                    logging.info(f"Started '{service}' on {host}")
         # for
         return
 
@@ -262,40 +288,41 @@ class UCMConfigurator:
             service_name = 'Cisco CallManager'
             service_parameters = parameters[service]
             service_parameters = {
-                parameter_name: {'per_node': False, 'value': value} if not isinstance(value, dict) else
-                value for parameter_name, value in service_parameters.items()}
+                parameter_name: {'per_node': False, 'value': value} if not isinstance(value, dict) else value
+                for parameter_name, value in service_parameters.items()
+            }
             # if there's at lest one parameter which needs to be deployed on each node then we need to find all
             # nodes the service runs on
             if next((p for p in service_parameters.values() if p['per_node']), None):
                 # tknodeusage: 0=publisher, 1=subscriber
                 # tkprocessnoderole: 1=ucm, 2=imp
                 ucm_nodes = self.axl.sql_query(
-                    'select name from processnode where tkprocessnoderole=1 and systemnode=\'f\'')
+                    "select name from processnode where tkprocessnoderole=1 and systemnode='f'"
+                )
                 ucm_nodes = [r['name'] for r in ucm_nodes]
+            else:
+                ucm_nodes = []
             for par, value in service_parameters.items():
                 if value['per_node']:
                     for node in ucm_nodes:
-                        self.axl.update_service_parameter(process_node_name=node, name=par, service=service_name,
-                                                          value=value['value'])
+                        self.axl.update_service_parameter(
+                            process_node_name=node, name=par, service=service_name, value=value['value']
+                        )
                 else:
-                    self.axl.update_service_parameter(process_node_name='EnterpriseWideData', name=par,
-                                                      service=service_name,
-                                                      value=value['value'])
+                    self.axl.update_service_parameter(
+                        process_node_name='EnterpriseWideData', name=par, service=service_name, value=value['value']
+                    )
         return
 
-    def create_base_dialplan(self):
-        """
-        Create a number of base dial plan elements not specific to sites or dialing domains
-        :return: None
-        """
-        bdp = self.base_dialplan
-
+    def bdp_partitions(self, bdp):
         # provision partitions explicitly listed in config file
         partitions = bdp.get('partitions', None)
         if partitions is not None:
-            for (name, description) in partitions.items():
+            for name, description in partitions.items():
                 self.axl.add_update_route_partition(name=name, description=description)
+        return
 
+    def bdp_csses(self, bdp):
         # provision CSSes explicitly listed in config file
         csses = bdp.get('CSSes')
         if csses is not None:
@@ -303,7 +330,9 @@ class UCMConfigurator:
                 description = csses[name].get('description', '')
                 clause = csses[name]['clause']
                 self.axl.add_update_css(name=name, description=description, clause=clause)
+        return
 
+    def bdp_sip_profiles(self, bdp):
         # SIP Profiles
         sip_profiles = bdp.get('SIPProfiles', None)
         if sip_profiles is not None:
@@ -311,7 +340,9 @@ class UCMConfigurator:
                 sip_profile = {k: v for k, v in params.items()}
                 sip_profile['name'] = name
                 self.axl.add_update_sip_profile(sip_profile=sip_profile)
+        return
 
+    def bdp_aar_groups(self, bdp):
         # AAR Groups
         aar_groups = bdp.get('AAR Groups', None)
         if aar_groups is not None:
@@ -321,7 +352,9 @@ class UCMConfigurator:
                 except zeep.exceptions.Fault as e:
                     if not e.message.startswith('Could not insert new row'):
                         raise
+        return
 
+    def bdp_lrgs(self, bdp):
         # LRGs
         lrgs = bdp.get('LRGs', None)
         if lrgs is not None:
@@ -329,7 +362,9 @@ class UCMConfigurator:
                 self.axl.add_update_lrg(name=name, description=description)
             # for
         # if
+        return
 
+    def bdp_route_lists(self, bdp):
         # route lists
         route_lists = bdp.get('routelists', None)
         if route_lists is not None:
@@ -338,27 +373,43 @@ class UCMConfigurator:
                 members = params.get('members') or []
                 members = {
                     'member': [
-                        {
-                            'routeGroupName': rg_name,
-                            'selectionOrder': i
-                        }
-                        for i, rg_name in enumerate(members, start=1)
+                        {'routeGroupName': rg_name, 'selectionOrder': i} for i, rg_name in enumerate(members, start=1)
                     ]
                 }
-                self.axl.add_update_route_list(name=name,
-                                               description=description,
-                                               callManagerGroupName='Default',
-                                               routeListEnabled='true',
-                                               runOnEveryNode='true',
-                                               members=members)
+                self.axl.add_update_route_list(
+                    name=name,
+                    description=description,
+                    callManagerGroupName='Default',
+                    routeListEnabled='true',
+                    runOnEveryNode='true',
+                    members=members,
+                )
             # for
         # if
+        return
 
+    def bdp_route_pattern(self, bdp):
         # route pattern
         route_patterns = bdp.get('routepatterns', dict())
         for pattern, params in route_patterns.items():
             params['pattern'] = pattern
             self.axl.add_update_route_pattern(**params)
+        return
+
+    def create_base_dialplan(self):
+        """
+        Create a number of base dial plan elements not specific to sites or dialing domains
+        """
+        bdp = self.base_dialplan
+
+        self.bdp_partitions(bdp)
+        self.bdp_csses(bdp)
+        self.bdp_sip_profiles(bdp)
+        self.bdp_aar_groups(bdp)
+
+        self.bdp_lrgs(bdp)
+        self.bdp_route_lists(bdp)
+        self.bdp_route_pattern(bdp)
         return
 
     def create_dial_plan(self):
@@ -372,188 +423,232 @@ class UCMConfigurator:
         for habit_id, habit_info in dp_info['habits'].items():
             # PSTN Partition for RPs to national destinations
             # USPSTNNational
-            self.axl.add_update_route_partition(name='{}PSTNNational'.format(habit_id),
-                                                description='{} National PSTN RP'.format(habit_id))
+            self.axl.add_update_route_partition(
+                name=f'{habit_id}PSTNNational', description=f'{habit_id} National PSTN RP'
+            )
 
             # partition/CSS: USemergency
-            self.axl.add_update_route_partition(name='{}Emergency'.format(habit_id),
-                                                description='{} emergency RP'.format(habit_id))
-            self.axl.add_update_css(name='{}emergency'.format(habit_id),
-                                    description='{} emergency CSS'.format(habit_id),
-                                    clause='{}emergency'.format(habit_id))
+            self.axl.add_update_route_partition(name=f'{habit_id}Emergency', description=f'{habit_id} emergency RP')
+            self.axl.add_update_css(
+                name=f'{habit_id}emergency',
+                description=f'{habit_id} emergency CSS',
+                clause=f'{habit_id}emergency',
+            )
 
             # if an emergency pattern is defined for the habit then also create the RP
             emergency = habit_info.get('emergency')
             if emergency:
-                self.axl.add_update_route_pattern(pattern=emergency,
-                                                  partition='{}emergency'.format(habit_id),
-                                                  description='{} Emergency'.format(habit_id),
-                                                  route_list_name='RL_emergency')
+                self.axl.add_update_route_pattern(
+                    pattern=emergency,
+                    partition=f'{habit_id}emergency',
+                    description=f'{habit_id} Emergency',
+                    route_list_name='RL_emergency',
+                )
 
             # dial plan based on CSS inheritance on TPs and urgent DNs
             # UStoE164 - single partition for dialing normalization
-            self.axl.add_update_route_partition(name='{}toE164'.format(habit_id),
-                                                description='{} normalize'.format(habit_id))
-            self.create_normalization(partition='{}toE164'.format(habit_id), habit_id=habit_id, habit_info=habit_info)
+            self.axl.add_update_route_partition(name=f'{habit_id}toE164', description=f'{habit_id} normalize')
+            self.create_normalization(partition=f'{habit_id}toE164', habit_id=habit_id, habit_info=habit_info)
 
             # ISDN GW egress calling party normalisation per dialing domain
             # \+<cc>.! -> strip pre dot, ISDN/national
             # \+.! -> strip pre dot, ISDN/international
-            self.axl.add_update_route_partition(name='{}ISDNEgressCn'.format(habit_id),
-                                                description='{} ISDN GW Egress CnPTx'.format(habit_id))
-            self.axl.add_update_css(name='{}ISDNEgressCn'.format(habit_id),
-                                    description='{} ISDN GW Egress CnPTx'.format(habit_id),
-                                    clause='{}ISDNEgressCn'.format(habit_id))
+            self.axl.add_update_route_partition(
+                name=f'{habit_id}ISDNEgressCn', description=f'{habit_id} ISDN GW Egress CnPTx'
+            )
+            self.axl.add_update_css(
+                name=f'{habit_id}ISDNEgressCn',
+                description=f'{habit_id} ISDN GW Egress CnPTx',
+                clause=f'{habit_id}ISDNEgressCn',
+            )
 
-            self.axl.add_update_cnptx(pattern='\+{}.!'.format(habit_info['CC']),
-                                      partition='{}ISDNEgressCn'.format(habit_id),
-                                      description='{} ISDN national'.format(habit_id),
-                                      discard='PreDot',
-                                      prefix='',
-                                      plan='ISDN',
-                                      type='National')
+            self.axl.add_update_cnptx(
+                pattern=r'\+{}.!'.format(habit_info['CC']),
+                partition=f'{habit_id}ISDNEgressCn',
+                description=f'{habit_id} ISDN national',
+                discard='PreDot',
+                prefix='',
+                plan='ISDN',
+                type='National',
+            )
 
-            self.axl.add_update_cnptx(pattern='\+.!',
-                                      partition='{}ISDNEgressCn'.format(habit_id),
-                                      description='{} ISDN international'.format(habit_id),
-                                      discard='PreDot',
-                                      prefix='',
-                                      plan='ISDN',
-                                      type='International')
+            self.axl.add_update_cnptx(
+                pattern=r'\+.!',
+                partition=f'{habit_id}ISDNEgressCn',
+                description=f'{habit_id} ISDN international',
+                discard='PreDot',
+                prefix='',
+                plan='ISDN',
+                type='International',
+            )
 
             # phone egress calling party normalisation per dialing domain
             # \+<cc>.! -> strip pre-dot, prefix <natPrefix>
             # \+.! -> strip pre-dot, prefix <internatPrefix>
-            self.axl.add_update_route_partition(name='{}PhLocalize'.format(habit_id),
-                                                description='{} Phone Localization'.format(habit_id))
+            self.axl.add_update_route_partition(
+                name=f'{habit_id}PhLocalize', description=f'{habit_id} Phone Localization'
+            )
 
-            self.axl.add_update_cnptx(pattern='\+{}.!'.format(habit_info['CC']),
-                                      partition='{}PhLocalize'.format(habit_id),
-                                      description='{} phone national'.format(habit_id),
-                                      discard='PreDot',
-                                      prefix=habit_info['nationalPrefix'],
-                                      plan='Cisco CallManager',
-                                      type='Cisco CallManager')
+            self.axl.add_update_cnptx(
+                pattern=r'\+{}.!'.format(habit_info['CC']),
+                partition=f'{habit_id}PhLocalize',
+                description=f'{habit_id} phone national',
+                discard='PreDot',
+                prefix=habit_info['nationalPrefix'],
+                plan='Cisco CallManager',
+                type='Cisco CallManager',
+            )
 
-            self.axl.add_update_cnptx(pattern='\+.!',
-                                      partition='{}PhLocalize'.format(habit_id),
-                                      description='{} phone international'.format(habit_id),
-                                      discard='PreDot',
-                                      prefix=habit_info['internationalPrefix'],
-                                      plan='Cisco CallManager',
-                                      type='Cisco CallManager')
+            self.axl.add_update_cnptx(
+                pattern=r'\+.!',
+                partition=f'{habit_id}PhLocalize',
+                description=f'{habit_id} phone international',
+                discard='PreDot',
+                prefix=habit_info['internationalPrefix'],
+                plan='Cisco CallManager',
+                type='Cisco CallManager',
+            )
         # end of dialing habit specific DP provisioning
 
         # now create the site specific dial plan elements
         for site_name, site_info in dp_info['sites'].items():
-            self.axl.add_update_route_partition(name='{}toE164'.format(site_name),
-                                                description='Local normalisation for {}'.format(site_name))
+            habit_id = site_info['habit']
+            self.axl.add_update_route_partition(
+                name=f'{site_name}toE164', description=f'Local normalisation for {site_name}'
+            )
 
             # SJCPSTNLocal - PSTN route patterns for local destinations
-            self.axl.add_update_route_partition(name='{}PSTNLocal'.format(site_name),
-                                                description='Local PSTN RP for {}'.format(site_name))
+            self.axl.add_update_route_partition(
+                name=f'{site_name}PSTNLocal', description=f'Local PSTN RP for {site_name}'
+            )
 
             # simplified dial plan with CSS inheritance
-            # SJCInternational = DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:SJCtoE164:UStoE164:PSTNInternational:USPSTNNational
-            self.axl.add_update_css(name='{}International'.format(site_name),
-                                    description='{} CoS International'.format(site_name),
-                                    clause='DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:{site_name}toE164:{habit}toE164:PSTNInternational:{habit}PSTNNational:B2B_URI'.format(
-                                        site_name=site_name, habit=habit_id))
+            # SJCInternational = DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:SJCtoE164:UStoE164:PSTNInternational
+            # :USPSTNNational
+            self.axl.add_update_css(
+                name=f'{site_name}International',
+                description=f'{site_name} CoS International',
+                clause=f'DN:Directory URI:URI:ESN:OnNetRemote:{site_name}toE164:{habit_id}toE164:'
+                f'PSTNInternational:{habit_id}PSTNNational:B2B_URI',
+            )
 
             # SJCNational = DN:Directory URI:URI:ESN:OnNetRemote:SJCtoE164:UStoE164:USPSTNNational
-            self.axl.add_update_css(name='{}National'.format(site_name),
-                                    description='{} CoS National'.format(site_name),
-                                    clause='DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:{site_name}toE164:{habit}toE164:{habit}PSTNNational:B2B_URI'.format(
-                                        site_name=site_name, habit=habit_id))
+            self.axl.add_update_css(
+                name=f'{site_name}National',
+                description=f'{site_name} CoS National',
+                clause=f'DN:Directory URI:URI:ESN:OnNetRemote:{site_name}toE164:{habit_id}toE164:'
+                f'{habit_id}PSTNNational:B2B_URI',
+            )
 
             # SJCLocal = DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:SJCtoE164:UStoE164:PSTNLocal
-            self.axl.add_update_css(name='{}Local'.format(site_name),
-                                    description='{} CoS Local'.format(site_name),
-                                    clause='DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:{site_name}toE164:{habit}toE164:{site_name}PSTNLocal:B2B_URI'.format(
-                                        site_name=site_name, habit=habit_id))
+            self.axl.add_update_css(
+                name=f'{site_name}Local',
+                description=f'{site_name} CoS Local',
+                clause=f'DN:Directory URI:URI:ESN:OnNetRemote:{site_name}toE164:{habit_id}toE164:'
+                f'{site_name}PSTNLocal:B2B_URI',
+            )
 
             # SJCInternal = DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:SJCtoE164:UStoE164
-            self.axl.add_update_css(name='{}Internal'.format(site_name),
-                                    description='{} CoS Internal'.format(site_name),
-                                    clause='DN:Directory URI:URI:ESN:OnNetRemote:BroadCloud:{site_name}toE164:{habit}toE164'.format(
-                                        site_name=site_name, habit=habit_id))
+            self.axl.add_update_css(
+                name=f'{site_name}Internal',
+                description=f'{site_name} CoS Internal',
+                clause=f'DN:Directory URI:URI:ESN:OnNetRemote:{site_name}toE164:{habit_id}toE164',
+            )
 
             # Translation Pattern for abbreviated intra-site dialing
             # create in SJCtoE164
             site_e164_pattern = self.get_site_plus_e164(site=site_name)
-            site_to_e164_partition = '{}toE164'.format(site_name)
+            site_to_e164_partition = f'{site_name}toE164'
             subscriber_number = site_info['SN']
             # abbreviated intra site dialing: starting with the last digit before the wildcards at the end
             intra_site_4d = re.search(r'\dX+', subscriber_number).group(0)
-            self.axl.add_update_translation(pattern=intra_site_4d,
-                                            partition=site_to_e164_partition,
-                                            description='{} Intra-Site'.format(site_name),
-                                            called_party_transformation_mask=site_e164_pattern)
+            self.axl.add_update_translation(
+                pattern=intra_site_4d,
+                partition=site_to_e164_partition,
+                description=f'{site_name} Intra-Site',
+                called_party_transformation_mask=site_e164_pattern,
+            )
 
             esn_non_did = site_info.get('ESNnonDID')
             if esn_non_did:
-                # Translation Pattern for abbreviated intra-site dialing for non-DIDs (last four digit of non-DID ESN range
+                # Translation Pattern for abbreviated intra-site dialing for non-DIDs
+                # (last four digit of non-DID ESN range)
                 # create in SJCtoE164. Transform to ESN
                 pattern = re.search(r'\dX+', esn_non_did).group(0)
-                self.axl.add_update_translation(pattern=pattern,
-                                                partition='{}toE164'.format(site_name),
-                                                description='{} Intra-Site non-DID'.format(site_name),
-                                                called_party_transformation_mask=esn_non_did)
+                self.axl.add_update_translation(
+                    pattern=pattern,
+                    partition=f'{site_name}toE164',
+                    description=f'{site_name} Intra-Site non-DID',
+                    called_party_transformation_mask=esn_non_did,
+                )
 
             # Translation pattern for ESN dialing
-            # for example: 8496-9XXX. The 1st four digits are the ESN from the site info in the dial plan configuration data
+            # for example: 8496-9XXX. The 1st four digits are the ESN from the site info in the dial plan configuration
+            # data
             pattern = '{}{}'.format(site_info['ESN'], intra_site_4d)
-            self.axl.add_update_translation(pattern=pattern,
-                                            partition='ESN',
-                                            description='{} ESN'.format(site_name),
-                                            called_party_transformation_mask=site_e164_pattern)
+            self.axl.add_update_translation(
+                pattern=pattern,
+                partition='ESN',
+                description=f'{site_name} ESN',
+                called_party_transformation_mask=site_e164_pattern,
+            )
 
             # Advertise a +E.164 pattern per site
-            self.axl.add_update_advertised_pattern(pattern=site_e164_pattern,
-                                                   description='+E.164 {}'.format(site_name),
-                                                   pattern_type='+E.164 Number',
-                                                   hosted_pstn_rule='Use pattern',
-                                                   pstn_strip=0,
-                                                   pstn_prepend='')
+            self.axl.add_update_advertised_pattern(
+                pattern=site_e164_pattern,
+                description=f'+E.164 {site_name}',
+                pattern_type='+E.164 Number',
+                hosted_pstn_rule='Use pattern',
+                pstn_strip=0,
+                pstn_prepend='',
+            )
 
             # Advertise an enterprise pattern per site
             esn = '{}{}'.format(site_info['ESN'], intra_site_4d)
             strip_digits = len(str(site_info['ESN']))
-            prepend = site_e164_pattern[:-len(intra_site_4d)]
-            self.axl.add_update_advertised_pattern(pattern=esn,
-                                                   description='ESN {}'.format(site_name),
-                                                   pattern_type='Enterprise Number',
-                                                   hosted_pstn_rule='Specify',
-                                                   pstn_strip=strip_digits,
-                                                   pstn_prepend=prepend)
+            prepend = site_e164_pattern[: -len(intra_site_4d)]
+            self.axl.add_update_advertised_pattern(
+                pattern=esn,
+                description=f'ESN {site_name}',
+                pattern_type='Enterprise Number',
+                hosted_pstn_rule='Specify',
+                pstn_strip=strip_digits,
+                pstn_prepend=prepend,
+            )
 
             # ... and also advertize the ESN pattern for non-DIDs (w/o PSTN failover though)
             if esn_non_did:
-                self.axl.add_update_advertised_pattern(pattern=esn_non_did,
-                                                       description='ESN {} non-DID'.format(site_name),
-                                                       pattern_type='Enterprise Number')
+                self.axl.add_update_advertised_pattern(
+                    pattern=esn_non_did,
+                    description=f'ESN {site_name} non-DID',
+                    pattern_type='Enterprise Number',
+                )
 
             # Site specific phone egress calling party transformation
             # phone egress calling party normalisation per dialing domain
             # \+<cc><ndc><sn> -> mask
-            self.axl.add_update_route_partition(name='{}PhLocalize'.format(site_name),
-                                                description='{} Phone Localization'.format(site_name))
+            self.axl.add_update_route_partition(
+                name=f'{site_name}PhLocalize', description=f'{site_name} Phone Localization'
+            )
 
             # CSS ESCPhLocalize := {DEPhLocalize, ESCPhLocalize}
-            self.axl.add_update_css(name='{}PhLocalize'.format(site_name),
-                                    description='{} Phone Localization'.format(site_name),
-                                    clause='{habit}PhLocalize:{site}PhLocalize'.format(habit=habit_id, site=site_name))
+            self.axl.add_update_css(
+                name=f'{site_name}PhLocalize',
+                description=f'{site_name} Phone Localization',
+                clause=f'{habit_id}PhLocalize:{site_name}PhLocalize',
+            )
 
             mask = re.search(r'\dX+', subscriber_number).group(0)
-            self.axl.add_update_cnptx(pattern='\\' + site_e164_pattern,
-                                      partition='{}PhLocalize'.format(site_name),
-                                      description='{} phone intra-site'.format(site_name),
-                                      discard='',
-                                      prefix='',
-                                      mask=mask,
-                                      plan='Cisco CallManager',
-                                      type='Cisco CallManager'
-                                      )
+            self.axl.add_update_cnptx(
+                pattern='\\' + site_e164_pattern,
+                partition=f'{site_name}PhLocalize',
+                description=f'{site_name} phone intra-site',
+                discard='',
+                prefix='',
+                mask=mask,
+                plan='Cisco CallManager',
+                type='Cisco CallManager',
+            )
 
             # create a date/time group for the site (if defined)
             dt_group = site_info.get('dateTime', None)
@@ -562,7 +657,7 @@ class UCMConfigurator:
 
             # create device pool for phones in site with egress calling party transform set accordingly
             dp = {
-                'name': '{}Phone'.format(site_name),
+                'name': f'{site_name}Phone',
                 'autoSearchSpaceName': '',
                 # set site specific date/time group or default
                 'dateTimeSettingName': dt_group['name'] if dt_group else 'CMLocal',
@@ -581,7 +676,7 @@ class UCMConfigurator:
                 'revertPriority': 'Default',
                 'singleButtonBarge': 'Default',
                 'joinAcrossLines': 'Default',
-                'cgpnTransformationCssName': '{}PhLocalize'.format(site_name),
+                'cgpnTransformationCssName': f'{site_name}PhLocalize',
                 'geoLocationName': '',
                 'geoLocationFilterName': '',
                 'callingPartyNationalPrefix': 'Default',
@@ -612,7 +707,7 @@ class UCMConfigurator:
                 'imeEnrolledPatternGroupName': '',
                 'cntdPnTransformationCssName': '',
                 'redirectingPartyTransformationCSS': '',
-                'callingPartyTransformationCSS': ''
+                'callingPartyTransformationCSS': '',
             }
             self.axl.add_update_device_pool(dp)
         return
@@ -640,7 +735,7 @@ class UCMConfigurator:
             'subscribeCallingSearch': '',
             'userLocale': '',
             'userProfile': '',
-            'meetingInformation': 'false'
+            'meetingInformation': 'false',
         }
         for name, fgt_data in fgt_config.items():
             fgt = dict(base_fgt)
@@ -649,39 +744,40 @@ class UCMConfigurator:
             self.axl.add_update_fgt(fgt)
 
         # then we need to enable LDAP
-        self.axl.updateLdapSystem(syncEnabled=True, ldapServer='Microsoft Active Directory',
-                                  userIdAttribute='sAMAccountName')
+        self.axl.updateLdapSystem(
+            syncEnabled=True, ldapServer='Microsoft Active Directory', userIdAttribute='sAMAccountName'
+        )
 
         # create LDAP filters
-        for filter_name, filter_expression in ldap_config['filter'].items():
-            # insert filter expression into base expression
-            filter_expression = '(&(objectclass=user)(!(objectclass=Computer))(!(UserAccountControl:1.2.840.113556.1.4.803:=2)){expr})'.format(
-                expr=filter_expression)
-            filter = {
-                'name': filter_name,
-                'filter': filter_expression
-            }
-            self.axl.add_update_ldap_filter(filter=filter)
-        # for
+        if 'filter' in ldap_config and ldap_config['filter'] is not None and isinstance(ldap_config['filter'], dict):
+            for filter_name, filter_expression in ldap_config['filter'].items():
+                # insert filter expression into base expression
+                filter_expression = (
+                    f'(&(objectclass=user)(!(objectclass=Computer))'
+                    f'(!(UserAccountControl:1.2.840.113556.1.4.803:=2)){filter_expression})'
+                )
+                filter = {'name': filter_name, 'filter': filter_expression}
+                self.axl.add_update_ldap_filter(filter=filter)
+            # for
 
         auth_dn = ldap_config['dn']
         auth_password = ldap_config['ldap_password']
-        servers = {'server': [{
-            'hostName': s,
-            'ldapPortNumber': 389,
-            'sslEnabled': False}
-            for s in ldap_config['ldap_server']]}
+        servers = {
+            'server': [{'hostName': s, 'ldapPortNumber': 636, 'sslEnabled': True} for s in ldap_config['ldap_server']]
+        }
         for dir_name, dir_config in ldap_config['ldap_directory'].items():
             search_base = dir_config['search_base']
             filter = dir_config['filter']
             fgt = dir_config['fgt']
-            access_control_groups = {'accessControlGroupName': [{'accessControlGroup': a} for a in
-                                                                dir_config['accessControlGroup']]}
+            access_control_groups = {
+                'accessControlGroupName': [{'accessControlGroup': a} for a in dir_config['accessControlGroup']]
+            }
 
-            # access_control_groups = [{'accessControlGroupName': {'accessControlGroup': a}} for a in dir_config['accessControlGroup']]
+            # access_control_groups = [{'accessControlGroupName': {'accessControlGroup': a}}
+            # for a in dir_config['accessControlGroup']]
             next_exec = datetime.datetime.now() + datetime.timedelta(days=1)
             next_exec = next_exec.isoformat()[:10]
-            next_exec = '{} 00:00'.format(next_exec)
+            next_exec = f'{next_exec} 00:00'
             ldap_directory = {
                 'name': dir_name,
                 'ldapDn': auth_dn,
@@ -699,23 +795,36 @@ class UCMConfigurator:
                 'featureGroupTemplate': fgt,
                 'applyPoolList': 'false',
                 'servers': servers,
-                'accessControlGroupInfo': access_control_groups
+                'accessControlGroupInfo': access_control_groups,
             }
             self.axl.add_update_ldap_directory(directory=ldap_directory)
-            r = self.axl.getLdapDirectory(name=dir_name)
+            self.axl.getLdapDirectory(name=dir_name)
 
             # trigger sync
             self.axl.doLdapSync(name=dir_name, sync=True)
-            r = self.axl.getLdapDirectory(name=dir_name)
+            self.axl.getLdapDirectory(name=dir_name)
 
         # for
+        return
+
+    def setup_ldap_auth(self):
+        ldap_config = self.ldap
+        if ldap_config is None:
+            return
+        auth_dn = ldap_config['dn']
+        auth_password = ldap_config['ldap_password']
+        servers = {
+            'server': [{'hostName': s, 'ldapPortNumber': 636, 'sslEnabled': True} for s in ldap_config['ldap_server']]
+        }
 
         # enable LDAP Authentication
-        r = self.axl.updateLdapAuthentication(authenticateEndUsers=True,
-                                              distinguishedName=auth_dn,
-                                              ldapPassword=auth_password,
-                                              userSearchBase=ldap_config['authentication']['search_base'],
-                                              servers=servers)
+        self.axl.updateLdapAuthentication(
+            authenticateEndUsers=True,
+            distinguishedName=auth_dn,
+            ldapPassword=auth_password,
+            userSearchBase=ldap_config['authentication']['search_base'],
+            servers=servers,
+        )
         return
 
     def create_gdpr(self):
@@ -736,39 +845,43 @@ class UCMConfigurator:
         update_interval_minutes = gdpr_config['update_interval_minutes']
 
         # set learned partitions for GDPR
-        # run sql update remoteobjectpartitionrule set fkroutepartition=(select pkid from routepartition where name='onNetRemote')
-        sql = 'update remoteobjectpartitionrule set fkroutepartition=(select pkid from routepartition where name=\'{partition}\')'.format(
-            partition=learned_partition)
-        r = self.axl.sql_update(sql=sql)
+        # run sql update remoteobjectpartitionrule set fkroutepartition=(select pkid from routepartition
+        # where name='onNetRemote')
+        sql = (
+            f'update remoteobjectpartitionrule set fkroutepartition=(select pkid from routepartition '
+            f"where name='{learned_partition}')"
+        )
+        self.axl.sql_update(sql=sql)
 
         # set E.164 urgency
         # run sql update remoteobjectpartitionrule set isurgentfixedlen='t' where tkglobalnumber=200
-        sql = 'update remoteobjectpartitionrule set isurgentfixedlen=\'t\' where tkglobalnumber=200'
-        r = self.axl.sql_update(sql=sql)
+        sql = "update remoteobjectpartitionrule set isurgentfixedlen='t' where tkglobalnumber=200"
+        self.axl.sql_update(sql=sql)
 
         # Activate GDPR
-        r = self.axl.updateInterClusterDirectoryUri(exchangeDirectoryUri=True,
-                                                    routeString=route_string)
+        self.axl.updateInterClusterDirectoryUri(exchangeDirectoryUri=True, routeString=route_string)
 
         # activate ILS
-        r = self.axl.updateIlsConfig(role='Hub Cluster',
-                                     registrationServer=registration_server,
-                                     activateIls=True,
-                                     synchronizeClustersEvery=update_interval_minutes,
-                                     activatedServers='',
-                                     deactivatedServers='',
-                                     useTls=False,
-                                     usePassword=ils_password,
-                                     enableUsePassword=True)
+        self.axl.updateIlsConfig(
+            role='Hub Cluster',
+            registrationServer=registration_server,
+            activateIls=True,
+            synchronizeClustersEvery=update_interval_minutes,
+            activatedServers='',
+            deactivatedServers='',
+            useTls=False,
+            usePassword=ils_password,
+            enableUsePassword=True,
+        )
 
         # restart ILS service
         # tknodeusage: 0=publisher, 1=subscriber
         # tkprocessnoderole: 1=ucm, 2=imp
-        ucm_pub = self.axl.sql_query(
-            'select name from processnode where tknodeusage=0 and tkprocessnoderole=1')
+        ucm_pub = self.axl.sql_query('select name from processnode where tknodeusage=0 and tkprocessnoderole=1')
         ucm_pub = ucm_pub[0]['name']
-        r = self.control_center.soap_do_control_services(host=ucm_pub, node_name='', control_type='Restart',
-                                                         service_name='Cisco Intercluster Lookup Service')
+        self.control_center.soap_do_control_services(
+            host=ucm_pub, node_name='', control_type='Restart', service_name='Cisco Intercluster Lookup Service'
+        )
 
         return
 
@@ -794,7 +907,7 @@ class UCMConfigurator:
             'acceptPresenceSubscription': 'true',
             'acceptOutOfDialogRefer': 'true',
             'acceptUnsolicitedNotification': 'true',
-            'allowReplaceHeader': 'true'
+            'allowReplaceHeader': 'true',
         }
         self.axl.add_update_sip_trunk_security_profile(sec_profile)
 
@@ -802,8 +915,10 @@ class UCMConfigurator:
         destinations = self.config['imp_publish_trunk']['destinations']
 
         destinations = {
-            'destination': [{'addressIpv4': d, 'port': 5060, 'sortOrder': i} for i, d in
-                            enumerate(destinations, start=1)]}
+            'destination': [
+                {'addressIpv4': d, 'port': 5060, 'sortOrder': i} for i, d in enumerate(destinations, start=1)
+            ]
+        }
         sip_trunk = {
             'name': 'IMPSubscription',
             'description': 'IM and P subscription',
@@ -813,12 +928,12 @@ class UCMConfigurator:
             'aarNeighborhoodName': 'Default',
             'securityProfileName': 'IM and Presence',
             'sipProfileName': 'IM and Presence',
-            'destinations': destinations
+            'destinations': destinations,
         }
         r = self.axl.add_update_sip_trunk(trunk=sip_trunk)
         uuid = r[1:-1].lower()
 
-        r = self.axl.do_device_reset(name='IMPSubscription', is_mgcp=False, is_hard_reset=False, reset_type='Reset')
+        self.axl.do_device_reset(name='IMPSubscription', is_mgcp=False, is_hard_reset=False, reset_type='Reset')
 
         # set the IM and Presence Publish Trunk; service parameter needs to be set to lower case UUID w/o the brackets
         self.axl.update_service_parameter('EnterpriseWideData', 'SIPPublishTrunk', 'Cisco CallManager', uuid)
@@ -838,10 +953,10 @@ class UCMConfigurator:
             # SIP trunk security profile
             sec_profile = {
                 'name': sip_trunk_name,
-                'description': 'Profile for trunk {}'.format(sip_trunk_name),
+                'description': f'Profile for trunk {sip_trunk_name}',
                 'acceptPresenceSubscription': 'false',
                 'transmitSecurityStatus': 'true',
-                'incomingPort': sip_trunk_params['incomingPort']
+                'incomingPort': sip_trunk_params['incomingPort'],
             }
             self.axl.add_update_sip_trunk_security_profile(sec_profile)
 
@@ -849,8 +964,11 @@ class UCMConfigurator:
             destinations = sip_trunk_params['destinations']
 
             destinations = {
-                'destination': [{'addressIpv4': d, 'port': sip_trunk_params['incomingPort'], 'sortOrder': i} for i, d in
-                                enumerate(destinations, start=1)]}
+                'destination': [
+                    {'addressIpv4': d, 'port': sip_trunk_params['incomingPort'], 'sortOrder': i}
+                    for i, d in enumerate(destinations, start=1)
+                ]
+            }
             sip_trunk = {
                 'name': sip_trunk_name,
                 'description': sip_trunk_params['description'],
@@ -860,10 +978,10 @@ class UCMConfigurator:
                 'aarNeighborhoodName': 'Default',
                 'securityProfileName': sip_trunk_name,
                 'sipProfileName': sip_trunk_params['profile'],
-                'destinations': destinations
+                'destinations': destinations,
             }
-            r = self.axl.add_update_sip_trunk(trunk=sip_trunk)
-            r = self.axl.do_device_reset(name=sip_trunk_name, is_mgcp=False, is_hard_reset=False, reset_type='Reset')
+            self.axl.add_update_sip_trunk(trunk=sip_trunk)
+            self.axl.do_device_reset(name=sip_trunk_name, is_mgcp=False, is_hard_reset=False, reset_type='Reset')
 
         # for
 
@@ -873,12 +991,13 @@ class UCMConfigurator:
                 'name': route_group_name,
                 'distributionAlgorithm': 'Circular',
                 'members': {
-                    'member': [{'deviceSelectionOrder': i, 'deviceName': m, 'port': 0} for
-                               i, m
-                               in enumerate(route_group_params['members'], start=1)]
-                }
+                    'member': [
+                        {'deviceSelectionOrder': i, 'deviceName': m, 'port': 0}
+                        for i, m in enumerate(route_group_params['members'], start=1)
+                    ]
+                },
             }
-            r = self.axl.add_update_route_group(route_group=route_group)
+            self.axl.add_update_route_group(route_group=route_group)
 
         # route lists
         for route_list_name, route_list_params in routing_conf['routelists'].items():
@@ -886,19 +1005,17 @@ class UCMConfigurator:
             members = route_list_params.get('members') or []
             members = {
                 'member': [
-                    {
-                        'routeGroupName': rg_name,
-                        'selectionOrder': i
-                    }
-                    for i, rg_name in enumerate(members, start=1)
+                    {'routeGroupName': rg_name, 'selectionOrder': i} for i, rg_name in enumerate(members, start=1)
                 ]
             }
-            self.axl.add_update_route_list(name=route_list_name,
-                                           description=description,
-                                           callManagerGroupName='Default',
-                                           #routeListEnabled='true',
-                                           runOnEveryNode='true',
-                                           members=members)
+            self.axl.add_update_route_list(
+                name=route_list_name,
+                description=description,
+                callManagerGroupName='Default',
+                # routeListEnabled='true',
+                runOnEveryNode='true',
+                members=members,
+            )
         # SIP routes
         for route, route_params in routing_conf.get('siproutes', dict()).items():
             destination = route_params['destination']
@@ -917,7 +1034,7 @@ class UCMConfigurator:
                 'callingNamePresentationBit': 'Default',
                 'connectedLinePresentationBit': 'Default',
                 'connectedNamePresentationBit': 'Default',
-                'sipTrunkName': destination
+                'sipTrunkName': destination,
             }
             self.axl.add_update_sip_route_pattern(route_pattern=pattern)
         return
@@ -935,18 +1052,18 @@ class UCMConfigurator:
         site_info = self.config['dialplan']['sites'][site]
         dp_info = self.config['dialplan']['habits'][site_info['habit']]
 
-        site_international = '{}International'.format(site)
+        site_international = f'{site}International'
         css_emergency = '{}emergency'.format(site_info['habit'])
-        udt_name = '{} Template'.format(site)
+        udt_name = f'{site} Template'
         site_udt = {
             'name': udt_name,
             'deviceDescription': '#UserID# (#Product# #Protocol#)',
-            'devicePool': '{}Phone'.format(site),
+            'devicePool': f'{site}Phone',
             'sipProfile': 'FQDN',
             'callingSearchSpace': css_emergency,
             'authenticationString': 12345,
             'aarCallingSearchSpace': 'AAR',
-            'location': 'Hub_none'
+            'location': 'Hub_none',
         }
         self.axl.add_update_universal_device_template(site_udt)
 
@@ -972,35 +1089,28 @@ class UCMConfigurator:
             'unregisteredExtCallsCss': 'AAR',
             'ctiFailureCss': site_international,
             'e164AltNum': {
-                'member': {
-                    'numberMask': aar_mask,
-                    'addToLocalRoutePartition': False,
-                    'advertiseGloballyIls': False
-                }
+                'member': {'numberMask': aar_mask, 'addToLocalRoutePartition': False, 'advertiseGloballyIls': False}
             },
-
         }
         self.axl.add_update_universal_line_template(site_ult)
 
         # find numplan entry created for the ULT
-        np_sql = 'select pkid from Numplan where dnorpattern=\'{}\''.format(site_international)
+        np_sql = f"select pkid from Numplan where dnorpattern='{site_international}'"
         np = self.axl.sql_query(np_sql)
         np_pkid = np[0]['pkid']
 
         # find +E.164 (200) alternaten number entry for that numplan entry; created by above thick AXL request
-        an = self.axl.sql_query(
-            'SELECT * FROM alternatenumber WHERE tkglobalnumber=200 and fknumplan=\'{np_pkid}\''.format(
-                np_pkid=np_pkid))
+        an = self.axl.sql_query(f"SELECT * FROM alternatenumber WHERE tkglobalnumber=200 and fknumplan='{np_pkid}'")
         an_pkid = an[0]['pkid']
 
         # set AAR='t' in that entry
-        update_sql = 'update alternatenumber set isaar=\'t\' where pkid=\'{}\''.format(an_pkid)
-        r = self.axl.sql_update(update_sql)
+        update_sql = f"update alternatenumber set isaar='t' where pkid='{an_pkid}'"
+        self.axl.sql_update(update_sql)
 
         # Add site specific user provisioning profile
         upp = {
             'name': site_international,
-            'description': 'User Profile for {}'.format(site),
+            'description': f'User Profile for {site}',
             'deskPhones': udt_name,
             'mobileDevices': udt_name,
             'profile': '',
@@ -1010,7 +1120,7 @@ class UCMConfigurator:
             'defaultUserProfile': '',
             'enableMra': True,
             'mraPolicy_Desktop': 'IM & Presence, Voice and Video calls',
-            'mraPolicy_Mobile': 'IM & Presence, Voice and Video calls'
+            'mraPolicy_Mobile': 'IM & Presence, Voice and Video calls',
         }
         r = self.axl.add_update_user_profile_provision(upp)
         pkid = r[1:-1].lower()
@@ -1018,9 +1128,8 @@ class UCMConfigurator:
         # update all users
         # update enduser set fkucuserprofile='...' where telephonenumber like '+1919%'
         sql_phone_prefix = re.sub(r'X+', '%', aar_mask)
-        sql = 'update enduser set fkucuserprofile=\'{}\' where telephonenumber like \'{}\''.format(pkid,
-                                                                                                   sql_phone_prefix)
-        r = self.axl.sql_update(sql)
+        sql = f"update enduser set fkucuserprofile='{pkid}' where telephonenumber like '{sql_phone_prefix}'"
+        self.axl.sql_update(sql)
         return
 
     def create_self_provisioning(self):
@@ -1038,8 +1147,11 @@ class UCMConfigurator:
         self_provisioning_info = self.config['selfprovisioning']
         # create auto-registration partition and CSS
         self.axl.add_update_route_partition(name=self_provisioning_info['partition'], description='Self provisioning')
-        self.axl.add_update_css(name=self_provisioning_info['css'], description='Self provisioning',
-                                clause=self_provisioning_info['partition'])
+        self.axl.add_update_css(
+            name=self_provisioning_info['css'],
+            description='Self provisioning',
+            clause=self_provisioning_info['partition'],
+        )
 
         # create device pool for auto-registered phones and CTI-RP
         dp = {
@@ -1093,7 +1205,7 @@ class UCMConfigurator:
             'imeEnrolledPatternGroupName': '',
             'cntdPnTransformationCssName': '',
             'redirectingPartyTransformationCSS': '',
-            'callingPartyTransformationCSS': ''
+            'callingPartyTransformationCSS': '',
         }
         self.axl.add_update_device_pool(dp)
 
@@ -1131,7 +1243,7 @@ class UCMConfigurator:
             'partyEntranceTone': 'Default',
             'allowCtiControlFlag': 'true',
             'rejectAnonymousCall': 'false',
-            'patternUrgency': 'true'
+            'patternUrgency': 'true',
         }
         self.axl.add_update_line(dn)
 
@@ -1162,7 +1274,8 @@ class UCMConfigurator:
                     'display': 'Self provisioning IVR',
                     'dirn': {
                         'pattern': self_provisioning_info['cti_rp_dn'],
-                        'routePartitionName': self_provisioning_info['partition']},
+                        'routePartitionName': self_provisioning_info['partition'],
+                    },
                     'ringSetting': 'Ring',
                     'consecutiveRingSetting': 'Use System Default',
                     'ringSettingIdlePickupAlert': 'Use System Default',
@@ -1176,7 +1289,8 @@ class UCMConfigurator:
                         'callerName': True,
                         'callerNumber': False,
                         'redirectedNumber': False,
-                        'dialedNumber': True},
+                        'dialedNumber': True,
+                    },
                     'recordingProfileName': '',
                     'monitoringCssName': '',
                     'recordingFlag': 'Call Recording Disabled',
@@ -1184,15 +1298,12 @@ class UCMConfigurator:
                     'speedDial': '',
                     'partitionUsage': 'General',
                     'missedCallLogging': True,
-                    'recordingMediaSource': 'Gateway Preferred'
+                    'recordingMediaSource': 'Gateway Preferred',
                 }
-            }
+            },
         }
         self.axl.add_update_cti_rp(cti_rp)
-        r = self.axl.do_device_reset(name=cti_rp['name'],
-                                     is_mgcp=False,
-                                     is_hard_reset=False,
-                                     reset_type='Reset')
+        self.axl.do_device_reset(name=cti_rp['name'], is_mgcp=False, is_hard_reset=False, reset_type='Reset')
 
         # create application user, associate CTI-RP
         app_user = {
@@ -1202,13 +1313,12 @@ class UCMConfigurator:
             'acceptOutOfDialogRefer': False,
             'acceptUnsolicitedNotification': False,
             'allowReplaceHeader': False,
-            'associatedDevices': {
-                'device': self_provisioning_info['cti_rp_name']},
+            'associatedDevices': {'device': self_provisioning_info['cti_rp_name']},
             'associatedGroups': {
                 'userGroup': {
                     'name': 'Standard CTI Enabled',
                 }
-            }
+            },
         }
         self.axl.add_update_app_user(app_user)
 
@@ -1216,15 +1326,7 @@ class UCMConfigurator:
         pbt = {
             'name': self_provisioning_info['phone_button_template_name'],
             'basePhoneTemplateName': 'Universal Device Template Button Layout',
-            'buttons': {
-                'button':
-                    {
-                        'feature': 'Speed Dial',
-                        'label': 'IVR',
-                        'buttonNumber': '2'
-                    }
-
-            }
+            'buttons': {'button': {'feature': 'Speed Dial', 'label': 'IVR', 'buttonNumber': '2'}},
         }
         self.axl.add_update_phone_button_template(pbt)
 
@@ -1239,13 +1341,7 @@ class UCMConfigurator:
             'aarCallingSearchSpace': '',
             'location': 'Hub_none',
             'phoneButtonTemplate': self_provisioning_info['phone_button_template_name'],
-            'speeddials': {
-                'speeddial': {
-                    'dirn': self_provisioning_info['cti_rp_dn'],
-                    'label': 'IVR',
-                    'index': 1
-                }
-            }
+            'speeddials': {'speeddial': {'dirn': self_provisioning_info['cti_rp_dn'], 'label': 'IVR', 'index': 1}},
         }
         self.axl.add_update_universal_device_template(site_udt)
 
@@ -1267,7 +1363,7 @@ class UCMConfigurator:
             'unregisteredIntCallsCss': '',
             'unregisteredExtCallsCss': '',
             'ctiFailureCss': '',
-            'e164AltNum': ''
+            'e164AltNum': '',
         }
         self.axl.add_update_universal_line_template(ult)
 
@@ -1275,36 +1371,42 @@ class UCMConfigurator:
         r = self.axl.listCallManager(searchCriteria={'name': '%'}, returnedTags={'name': ''})
         r = r['return']['callManager']
         for cm in r:
-            self.axl.updateCallManager(uuid=cm['uuid'],
-                                       autoRegistration={
-                                           'startDn': 1000,
-                                           'endDn': 2000,
-                                           'routePartitionName': self_provisioning_info['partition'],
-                                           'autoRegistrationEnabled': True,
-                                           'universalDeviceTemplate': self_provisioning_info['udt_name'],
-                                           'lineTemplate': self_provisioning_info['ult_name']})
+            self.axl.updateCallManager(
+                uuid=cm['uuid'],
+                autoRegistration={
+                    'startDn': 1000,
+                    'endDn': 2000,
+                    'routePartitionName': self_provisioning_info['partition'],
+                    'autoRegistrationEnabled': True,
+                    'universalDeviceTemplate': self_provisioning_info['udt_name'],
+                    'lineTemplate': self_provisioning_info['ult_name'],
+                },
+            )
 
         # set self provisioning parameters
-        self.axl.updateSelfProvisioning(requireAuthentication='0',
-                                        ctiRoutePoint=self_provisioning_info['cti_rp_name'],
-                                        applicationUser=self_provisioning_info['app_user'])
+        self.axl.updateSelfProvisioning(
+            requireAuthentication='0',
+            ctiRoutePoint=self_provisioning_info['cti_rp_name'],
+            applicationUser=self_provisioning_info['app_user'],
+        )
 
         # restart IVR service
         # tknodeusage: 0=publisher, 1=subscriber
         # tkprocessnoderole: 1=ucm, 2=imp
-        ucm_pub = self.axl.sql_query(
-            'select name from processnode where tknodeusage=0 and tkprocessnoderole=1')
+        ucm_pub = self.axl.sql_query('select name from processnode where tknodeusage=0 and tkprocessnoderole=1')
         ucm_pub = ucm_pub[0]['name']
-        r = self.control_center.soap_do_control_services(host=ucm_pub, node_name='', control_type='Restart',
-                                                         service_name='Self Provisioning IVR')
+        self.control_center.soap_do_control_services(
+            host=ucm_pub, node_name='', control_type='Restart', service_name='Self Provisioning IVR'
+        )
         return
 
     def provision_dn_for_user(self, user, user_site):
         alerting = '{} {}'.format(user['firstname'], user['lastname'])
         fwd_css_international = {
             'forwardToVoiceMail': 'false',
-            'callingSearchSpaceName': '{}International'.format(user_site),
-            'destination': ''}
+            'callingSearchSpaceName': f'{user_site}International',
+            'destination': '',
+        }
         dn = {
             'pattern': '\\' + user['telephonenumber'],
             'routePartitionName': 'DN',
@@ -1323,23 +1425,26 @@ class UCMConfigurator:
             'callForwardNoCoverageInt': fwd_css_international,
             'callForwardOnFailure': fwd_css_international,
             'callForwardAlternateParty': {
-                'callingSearchSpaceName': '{}International'.format(user_site),
-                'destination': ''},
+                'callingSearchSpaceName': f'{user_site}International',
+                'destination': '',
+            },
             'callForwardNotRegistered': {
                 'forwardToVoiceMail': 'false',
                 'callingSearchSpaceName': 'AAR',
-                'destination': user['telephonenumber']},
+                'destination': user['telephonenumber'],
+            },
             'callForwardNotRegisteredInt': {
                 'forwardToVoiceMail': 'false',
                 'callingSearchSpaceName': 'AAR',
-                'destination': user['telephonenumber']},
+                'destination': user['telephonenumber'],
+            },
             'autoAnswer': 'Auto Answer Off',
             'networkHoldMohAudioSourceId': '',
             'userHoldMohAudioSourceId': '',
             'alertingName': alerting,
             'asciiAlertingName': alerting,
             'presenceGroupName': 'Standard Presence group',
-            'shareLineAppearanceCssName': '{}International'.format(user_site),
+            'shareLineAppearanceCssName': f'{user_site}International',
             'voiceMailProfileName': '',
             'patternPrecedence': 'Default',
             'releaseClause': 'No Error',
@@ -1357,7 +1462,7 @@ class UCMConfigurator:
             'partyEntranceTone': 'Default',
             'allowCtiControlFlag': 'true',
             'rejectAnonymousCall': 'false',
-            'patternUrgency': 'true'
+            'patternUrgency': 'true',
         }
         self.axl.add_update_line(dn)
 
@@ -1366,13 +1471,9 @@ class UCMConfigurator:
             'pattern': '\\' + user['telephonenumber'],
             'routePartitionName': 'DN',
             'description': user['userid'],
-            'e164AltNum': {
-                'numMask': '',
-                'addLocalRoutePartition': 'false',
-                'advertiseGloballyIls': 'false'
-            },
+            'e164AltNum': {'numMask': '', 'addLocalRoutePartition': 'false', 'advertiseGloballyIls': 'false'},
             'pstnFailover': 200,
-            'useE164AltNum': 'true'
+            'useE164AltNum': 'true',
         }
         self.axl.updateLine(**dn)
         return
@@ -1385,9 +1486,9 @@ class UCMConfigurator:
         :return: None
         """
         user_id = user['userid']
-        name = 'CSF{}'.format(user_id.upper())
-        description = 'CSF for {}'.format(user_id.upper())
-        dp = '{}Phone'.format(user_site)
+        name = f'CSF{user_id.upper()}'
+        description = f'CSF for {user_id.upper()}'
+        dp = f'{user_site}Phone'
         pattern = '\\{}'.format(user['telephonenumber'])
         alerting = '{} {}'.format(user['firstname'], user['lastname'])
         emergency_css = '{}Emergency'.format(self.config['dialplan']['sites'][user_site]['habit'])
@@ -1413,19 +1514,12 @@ class UCMConfigurator:
                     'index': 1,
                     'label': pattern[-4:],
                     'display': alerting,
-                    'dirn': {'pattern': pattern,
-                             'routePartitionName': 'DN'
-                             },
+                    'dirn': {'pattern': pattern, 'routePartitionName': 'DN'},
                     'displayAscii': alerting,
                     'e164Mask': pattern[1:],
-                    'associatedEndusers': {
-                        'enduser': {
-                            'userId': user_id
-                        }
-                    },
-
+                    'associatedEndusers': {'enduser': {'userId': user_id}},
                     'missedCallLogging': 'true',
-                    'recordingMediaSource': 'Gateway Preferred'
+                    'recordingMediaSource': 'Gateway Preferred',
                 }
             },
             'phoneTemplateName': 'Standard Client Services Framework',
@@ -1436,29 +1530,31 @@ class UCMConfigurator:
             'subscribeCallingSearchSpaceName': '',
             'allowCtiControlFlag': 'true',
             'presenceGroupName': 'Standard Presence group',
-            # Enable device mobiliyt to make sure that we can have CAC for devices registered through expressway
+            # Enable device mobility to make sure that we can have CAC for devices registered through expressway
             'deviceMobilityMode': 'On',
-            'useDevicePoolCgpnIngressDN': 'true'
+            'useDevicePoolCgpnIngressDN': 'true',
         }
-        r = self.axl.add_update_phone(csf)
+        self.axl.add_update_phone(csf)
 
         # Apply config
-        r = self.axl.do_device_reset(name=name, is_mgcp=False, is_hard_reset=False, reset_type='Reset')
+        self.axl.do_device_reset(name=name, is_mgcp=False, is_hard_reset=False, reset_type='Reset')
 
         # find all devices associated with that DN
-        r = self.axl.getLine(pattern=pattern, routePartitionName='DN',
-                             returnedTags={'pattern': '', 'routePartitionName': ''})
+        r = self.axl.getLine(
+            pattern=pattern, routePartitionName='DN', returnedTags={'pattern': '', 'routePartitionName': ''}
+        )
 
         # uuid in thick AXL is uppercase and as curly brackets at the start/end
         dn_uuid = r['return']['line']['uuid']
         dn_uuid = dn_uuid[1:-1].lower()
         devices = self.axl.sql_query(
-            ('select device.pkid, device.name as dname,device.description,typeproduct.name as tname from '
-             'device, devicenumplanmap,typeproduct where devicenumplanmap.fknumplan=\'{dn_uuid}\' and '
-             'devicenumplanmap.fkdevice=device.pkid and typeproduct.enum=device.tkproduct').format(dn_uuid=dn_uuid))
+            'select device.pkid, device.name as dname,device.description,typeproduct.name as tname from '
+            f"device, devicenumplanmap,typeproduct where devicenumplanmap.fknumplan='{dn_uuid}' and "
+            'devicenumplanmap.fkdevice=device.pkid and typeproduct.enum=device.tkproduct'
+        )
 
         # associated devices
-        ass_devices = [{'device': d['dname'] for d in devices}]
+        ass_devices = [{'device': d['dname']} for d in devices]
         if len(ass_devices) == 1:
             ass_devices = ass_devices[0]
 
@@ -1469,7 +1565,7 @@ class UCMConfigurator:
                 'laapDeviceName': d['dname'],
                 'laapProductType': d['tname'],
                 'laapDirectory': pattern,
-                'laapPartition': 'DN'
+                'laapPartition': 'DN',
             }
             for d in devices
         ]
@@ -1480,17 +1576,17 @@ class UCMConfigurator:
         # associate these devices with the user and set primary extension
         user_update = {
             'userid': user_id,
-            'primaryExtension': {
-                'pattern': pattern,
-                'routePartitionName': 'DN'
-            },
+            'primaryExtension': {'pattern': pattern, 'routePartitionName': 'DN'},
             'associatedDevices': ass_devices,
-            'lineAppearanceAssociationForPresences': laap
+            'lineAppearanceAssociationForPresences': laap,
         }
         try:
             self.axl.updateUser(**user_update)
         except Exception as e:
-            logging.error(f'Setting line appearance for presence for {user["userid"]} failed ({e}). Possibly issue with double DN?')
+            logging.error(
+                f'Setting line appearance for presence for {user["userid"]} failed ({e}). '
+                f'Possibly issue with double DN?'
+            )
         return
 
     def create_dns_and_csfs(self):
@@ -1501,8 +1597,9 @@ class UCMConfigurator:
 
         # get all active local users
         users = self.axl.sql_query(
-            ('select pkid, userid, mailid, firstname, lastname, telephonenumber, status, islocaluser from enduser '
-             'where status=1 and islocaluser'))
+            'select pkid, userid, mailid, firstname, lastname, telephonenumber, status, islocaluser from enduser '
+            'where status=1 and islocaluser'
+        )
 
         # ignore users where we don't have a telephone number
         users = [u for u in users if u['telephonenumber'] is not None]
@@ -1510,9 +1607,9 @@ class UCMConfigurator:
         # prepare a list of compiled regular expressions matching on the DN ranges of all sites
         site_e164 = []
         dp = self.dialplan
-        for site, site_info in dp['sites'].items():
+        for site, _ in dp['sites'].items():
             e164 = self.get_site_plus_e164(site)
-            e164 = '\{}'.format(e164.replace('X', '\d'))
+            e164 = r'\{}'.format(e164.replace('X', r'\d'))
             e164 = re.compile(e164)
             site_e164.append((site, e164))
 
@@ -1534,69 +1631,72 @@ class UCMConfigurator:
         :return: None
         """
         r = self.axl.sql_query('select pkid,userid from enduser')
-        new_groups = ['Standard CTI Enabled', 'Standard CCM End Users',
-                      'Standard CTI Allow Control of Phones supporting Connected Xfer and conf',
-                      'Standard CTI Allow Control of Phones supporting Rollover Mode']
+        new_groups = [
+            'Standard CTI Enabled',
+            'Standard CCM End Users',
+            'Standard CTI Allow Control of Phones supporting Connected Xfer and conf',
+            'Standard CTI Allow Control of Phones supporting Rollover Mode',
+        ]
         user_ids = (user['pkid'] for user in r if not user['userid'].startswith('Token'))
         # we need uppercase PKIDs in curly brackets
-        user_ids = ('{{{pkid}}}'.format(pkid=id.upper()) for id in user_ids)
+        user_ids = (f'{{{id.upper()}}}' for id in user_ids)
         updated_users = 0
         for user_id in user_ids:
             # user = self.axl.getUser(uuid=user_id, returnedTags={'associatedGroups': {'userGroup': {'name': ''}}})
 
-            user = self.axl.getUser(uuid=user_id,
-                                    returnedTags={'userid': '', 'associatedGroups': {'userGroup': {'name': ''}}})
+            user = self.axl.getUser(
+                uuid=user_id, returnedTags={'userid': '', 'associatedGroups': {'userGroup': {'name': ''}}}
+            )
             ass_groups = [g['name'] for g in user['return']['user']['associatedGroups']['userGroup']]
             groups_to_add = [g for g in new_groups if g not in ass_groups]
             if not groups_to_add:
                 continue
-            ass_groups.extend((g for g in groups_to_add))
+            ass_groups.extend(g for g in groups_to_add)
             new_ass_groups = {'userGroup': [{'name': g} for g in ass_groups]}
             self.axl.updateUser(uuid=user_id, associatedGroups=new_ass_groups)
             updated_users += 1
-        print('{} users updated'.format(updated_users))
+        print(f'{updated_users} users updated')
         return
 
     def set_pin_for_all_users(self):
-        r = self.axl.sql_query('select pkid,userid from enduser where islocaluser=\'t\'')
+        r = self.axl.sql_query("select pkid,userid from enduser where islocaluser='t'")
         user_ids = (user['pkid'] for user in r if not user['userid'].startswith('Token'))
-        user_ids = ('{{{pkid}}}'.format(pkid=id.upper()) for id in user_ids)
+        user_ids = (f'{{{id.upper()}}}' for id in user_ids)
         updated_users = 0
         for user_id in user_ids:
             self.axl.updateUser(uuid=user_id, pin='12345')
             updated_users += 1
-        print('{} users updated'.format(updated_users))
+        print(f'{updated_users} users updated')
         return
 
 
 def main():
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-    logging.config.dictConfig({
-        'version': 1,
-        'formatters': {
-            'verbose': {
-                'format': '%(name)s: %(message)s'
-            }
-        },
-        'handlers': {
-            'console': {
-                'level': 'DEBUG',
-                'class': 'logging.StreamHandler',
-                'formatter': 'verbose',
+    logging.config.dictConfig(
+        {
+            'version': 1,
+            'formatters': {'verbose': {'format': '%(name)s: %(message)s'}},
+            'handlers': {
+                'console': {
+                    'level': 'DEBUG',
+                    'class': 'logging.StreamHandler',
+                    'formatter': 'verbose',
+                },
             },
-        },
-        'loggers': {
-            'zeep.transports': {
-                'level': 'INFO',
-                'propagate': True,
-                'handlers': ['console'],
+            'loggers': {
+                'zeep.transports': {
+                    'level': 'INFO',
+                    'propagate': True,
+                    'handlers': ['console'],
+                },
             },
         }
-    })
+    )
 
-    for config_selector in ['example']:
-        config_file_name = 'config_{}.yml'.format(config_selector)
-        with open(config_file_name, 'r') as f:
+    logging.getLogger().setLevel(logging.DEBUG)
+    for config_selector in ['pa_cvd_15']:
+        config_file_name = f'config_{config_selector}.yml'
+        with open(config_file_name) as f:
             config = yaml.safe_load(f)
 
         configurator = UCMConfigurator(config)
@@ -1607,14 +1707,15 @@ def main():
         # configurator.deploy_services()
         # configurator.set_service_parameter()
         # configurator.create_ldap()
+        # configurator.setup_ldap_auth()
         # configurator.create_base_dialplan()
         # configurator.create_dial_plan()
         # configurator.create_gdpr()
-        # configurator.create_imp()
+        configurator.create_imp()
         # configurator.create_sip_routing()
-        configurator.create_dns_and_csfs()
-        # configurator.create_self_provisioning()
-        configurator.set_pin_for_all_users()
+        # configurator.create_dns_and_csfs()
+        # configurator.set_pin_for_all_users()
+
 
 if __name__ == '__main__':
     main()

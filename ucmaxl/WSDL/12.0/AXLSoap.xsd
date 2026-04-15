@@ -48830,7 +48830,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 								</xsd:element>
 								<xsd:element minOccurs="0" name="isWarningNeeded" type="axlapi:boolean">
 									<xsd:annotation>
-										<xsd:documentation>This gives warning about change of credentials before expiry date 
+										<xsd:documentation>This gives warning about change of credentials before expiry date
 										</xsd:documentation>
 									</xsd:annotation>
 								</xsd:element>
@@ -49727,7 +49727,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 	</xsd:complexType>
     <xsd:element name="getLdapSyncStatusResponse" type="axlapi:GetLdapSyncStatusRes"/>
     <!--<xsd:complexType name="RAppServerInfo">
-			<xsd:sequence minOccurs="0"> 
+			<xsd:sequence minOccurs="0">
 				<xsd:element name="appServerName" type="axlapi:XFkType" minOccurs="0"/>
 				<xsd:element name="appServerContent" type="axlapi:XAppServerContent" minOccurs="0"/>
 				<xsd:element name="content" type="axlapi:XContent" minOccurs="0"/>
@@ -50916,7 +50916,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 			<xsd:element minOccurs="0" name="queueId" type="xsd:string"/>
 		</xsd:sequence>
 	</xsd:complexType>
-    <xsd:complexType abstract="false" name="DoChangeDNDStatusReq">			
+    <xsd:complexType abstract="false" name="DoChangeDNDStatusReq">
 	<xsd:complexContent>
 		<xsd:extension base="axlapi:APIRequest">
 			<xsd:sequence>
@@ -51063,7 +51063,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 			<xsd:complexContent>
 				<xsd:extension base="axlapi:APIResponse">
 					<xsd:sequence>
-						<xsd:element name="return"> 
+						<xsd:element name="return">
 							<xsd:simpleType>
 								<xsd:restriction base="xsd:string">
 									<xsd:pattern value="(true)|(false)|(\{........-....-....-....-............\})"/>
@@ -51084,7 +51084,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 			<xsd:complexContent>
 				<xsd:extension base="axlapi:APIResponse">
 					<xsd:sequence>
-						<xsd:element name="return"> 
+						<xsd:element name="return">
 							<xsd:simpleType>
 								<xsd:restriction base="xsd:string">
 									<xsd:pattern value="(true)|(false)|(\{........-....-....-....-............\})"/>
@@ -51105,7 +51105,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 			<xsd:complexContent>
 				<xsd:extension base="axlapi:APIResponse">
 					<xsd:sequence>
-						<xsd:element name="return"> 
+						<xsd:element name="return">
 							<xsd:simpleType>
 								<xsd:restriction base="xsd:string">
 									<xsd:pattern value="(true)|(false)|(\{........-....-....-....-............\})"/>
@@ -51130,7 +51130,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 				<xsd:sequence>
 					<xsd:element name="return">
 						<xsd:simpleType>
-							<xsd:restriction base="xsd:string">								
+							<xsd:restriction base="xsd:string">
 							</xsd:restriction>
 						</xsd:simpleType>
 					</xsd:element>
@@ -51151,7 +51151,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 				<xsd:sequence>
 					<xsd:element name="return">
 						<xsd:simpleType>
-							<xsd:restriction base="xsd:string">								
+							<xsd:restriction base="xsd:string">
 							</xsd:restriction>
 						</xsd:simpleType>
 					</xsd:element>
@@ -51169,7 +51169,7 @@ Copyright (c) 2006, 2013 Cisco Systems, Inc.
 				<xsd:sequence>
 					<xsd:element name="return">
 						<xsd:simpleType>
-							<xsd:restriction base="xsd:string">								
+							<xsd:restriction base="xsd:string">
 							</xsd:restriction>
 						</xsd:simpleType>
 					</xsd:element>

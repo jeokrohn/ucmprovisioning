@@ -1,18 +1,18 @@
 <?xml version="1.0"?>
-<xsd:schema 
-	targetNamespace="http://www.cisco.com/AXL/11.0" 
-	xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
-	xmlns:axl="http://www.cisco.com/AXL/11.0" 
-	elementFormDefault="unqualified" 
+<xsd:schema
+	targetNamespace="http://www.cisco.com/AXL/11.0"
+	xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+	xmlns:axl="http://www.cisco.com/AXL/11.0"
+	elementFormDefault="unqualified"
 	attributeFormDefault="unqualified">
-	
+
 	<xsd:annotation>
 		<xsd:documentation>
 			Version 1.00
 			Copyright (c) 2001, 2005-2013 Cisco Systems, Inc.
 		</xsd:documentation>
 	</xsd:annotation>
-	
+
 	<xsd:simpleType name="XASN1RoseOidEncoding">
 		<xsd:restriction base="xsd:string">
 			<xsd:enumeration value="No Changes"/>
