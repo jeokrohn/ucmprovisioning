@@ -60,7 +60,7 @@ types-pyyaml==6.0.12.20260408
 types-requests==2.33.0.20260408
 typing-extensions==4.15.0
     # via mypy
-urllib3==2.6.3
+urllib3==2.7.0
     # via
     #   requests
     #   types-requests
