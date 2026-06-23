@@ -32,5 +32,5 @@ urllib3==2.7.0
     # via requests
 xmljson==0.2.1
     # via de-jkrohn-python-ucmprovisioning
-zeep==4.3.2
+zeep==4.3.3
     # via de-jkrohn-python-ucmprovisioning
